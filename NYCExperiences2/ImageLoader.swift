@@ -8,6 +8,5 @@
 import UIKit
 
 protocol ImageLoader {
-    func getImageFrom(url: URL,
-                      completion: @escaping (UIImage?) -> Void)
+    func getImageFrom(url: URL) async throws -> UIImage
 }

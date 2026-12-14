@@ -14,9 +14,11 @@ enum ViewState {
     case loading
 }
 
+@MainActor
 class ExperiencesViewController: UIViewController {
 
     private let imageLoader: ImageLoader = URLSessionImageLoader()
+    private let productService: ProductService
 
     var currentState: ViewState = .loading {
         didSet {
@@ -44,6 +46,15 @@ class ExperiencesViewController: UIViewController {
         }
     }
 
+    init(productService: ProductService) {
+        self.productService = productService
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
     private lazy var collectionView: UICollectionView = {
         let layout = UICollectionViewFlowLayout()
         layout.scrollDirection = .vertical
@@ -79,7 +90,7 @@ class ExperiencesViewController: UIViewController {
     private lazy var errorView: ErrorView = {
         let view = ErrorView()
         view.onRetryTapped = { [weak self] in
-            self?.getProducts()
+            self?.loadProducts()
         }
         return view
     }()
@@ -94,26 +105,28 @@ class ExperiencesViewController: UIViewController {
         self.title = "NYC Experiences"
 
         setupViews()
-        getProducts()
+        loadProducts()
     }
 
-    private func getProducts() {
-        currentState = .loading
-        ProductService().getProducts() { [weak self] result in
-            guard let self = self else { return }
-            DispatchQueue.main.async {
-                switch result {
-                case .success(let products):
-                    if products.isEmpty {
-                        self.currentState = .loadedNoProducts
-                    } else {
-                        self.experiences = products.map { Experience(product: $0)}
-                        self.currentState = .loadedWithProducts
-                    }
-                case .failure(let error):
-                    self.currentState = .failure(error: error)
-                }
+    private func loadProducts() {
+        Task {
+            do {
+                try await getProducts()
+            } catch {
+                currentState = .failure(error: error)
             }
+        }
+    }
+
+    private func getProducts() async throws {
+        currentState = .loading
+        let products = try await productService.getProducts()
+
+        if products.isEmpty {
+            self.currentState = .loadedNoProducts
+        } else {
+            self.experiences = products.map { Experience(product: $0)}
+            self.currentState = .loadedWithProducts
         }
     }
 

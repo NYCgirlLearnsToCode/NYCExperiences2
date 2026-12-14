@@ -7,6 +7,7 @@
 
 import UIKit
 
+@MainActor
 class ExperienceCell: UICollectionViewCell {
 
     private var representedImageUrl: URL?
@@ -97,16 +98,22 @@ class ExperienceCell: UICollectionViewCell {
         self.representedImageUrl = url
 
         if let url = url, let imageLoader = imageLoader {
-            imageLoader.getImageFrom(url: url) { [weak self] image in
-
-                DispatchQueue.main.async {
-                    guard let self = self, self.representedImageUrl == url else { return }
-                    guard let image = image else {
-                        self.loadingIndicator.stopAnimating()
-                        self.imgView.image = UIImage(systemName: "photo.fill")
+            Task { [weak self] in
+                do {
+                    let image = try await imageLoader.getImageFrom(url: url)
+                    guard let self = self,
+                          self.representedImageUrl == url else {
                         return
                     }
                     self.imgView.image = image
+                    self.loadingIndicator.stopAnimating()
+                } catch {
+                    guard let self = self,
+                          self.representedImageUrl == url else {
+                        return
+                    }
+
+                    self.imgView.image = UIImage(systemName: "photo.fill")
                     self.loadingIndicator.stopAnimating()
                 }
             }

@@ -7,6 +7,7 @@
 
 import UIKit
 
+@MainActor
 class ExperienceDetailViewController: UIViewController {
 
     let experience: Experience
@@ -59,7 +60,14 @@ class ExperienceDetailViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         setupViews()
-        loadImage()
+        Task {
+            do {
+                try await loadImage()
+            } catch {
+                self.imgView.image = UIImage(systemName: "photo.fill")
+                self.loadingIndicator.stopAnimating()
+            }
+        }
     }
 
     init(experience: Experience, imageLoader: ImageLoader) {
@@ -72,26 +80,14 @@ class ExperienceDetailViewController: UIViewController {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func loadImage() {
+    func loadImage() async throws {
         loadingIndicator.startAnimating()
-        if let url = URL(string: experience.imageUrl) {
-            imageLoader.getImageFrom(url: url) { image in
-                DispatchQueue.main.async { [weak self] in
-                    guard let self = self else { return }
-                    guard let image = image else {
-                        self.imgView.image = UIImage(systemName: "photo.fill")
-                        self.loadingIndicator.stopAnimating()
-                        return
-                    }
-                    self.imgView.image = image
-                    self.loadingIndicator.stopAnimating()
-                }
-            }
-            return
-        } else {
-            imgView.image = UIImage(systemName: "photo.fill")
-            loadingIndicator.stopAnimating()
+        guard let url = URL(string: experience.imageUrl) else {
+            throw URLSessionError.invalidResponse
         }
+        let image = try await imageLoader.getImageFrom(url: url)
+        self.imgView.image = image
+        self.loadingIndicator.stopAnimating()
     }
 
     func setupViews() {

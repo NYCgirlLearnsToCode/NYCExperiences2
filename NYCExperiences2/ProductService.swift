@@ -9,50 +9,27 @@ import Foundation
 
 enum ProductServiceError: Error {
     case invalidURL
-    case noData
     case invalidResponse
     case httpStatusCode(Int)
 }
 
 class ProductService {
-    func getProducts(completion: @escaping (Result<[Product], Error>) -> Void) {
+
+    func getProducts() async throws -> [Product] {
         guard let url = URL(string: "https://dummyjson.com/products?limit=10") else {
-            print("invalid url")
-            completion(.failure(ProductServiceError.invalidURL))
-            return
+            throw ProductServiceError.invalidURL
         }
-        URLSession.shared.dataTask(with: url) { data, response, error in
-            if let error = error {
-                print(error)
-                completion(.failure(error))
-                return
-            }
+        let urlRequest = URLRequest(url: url)
+        let (data, response) = try await URLSession.shared.data(for: urlRequest)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw ProductServiceError.invalidResponse
+        }
 
-            guard let data = data else {
-                print("No data recieved")
-                completion(.failure(ProductServiceError.noData))
-                return
-            }
+        guard (200...299).contains(httpResponse.statusCode) else {
+            throw ProductServiceError.httpStatusCode(httpResponse.statusCode)
+        }
 
-            guard let response = response as? HTTPURLResponse else {
-                print("response invalid \(String(describing: response))")
-                completion(.failure(ProductServiceError.invalidResponse))
-                return
-            }
-
-            let statusCode = response.statusCode
-            if !(200...299).contains(statusCode) {
-                completion(.failure(ProductServiceError.httpStatusCode(statusCode)))
-                return
-            }
-
-            do {
-                let productsWrapper = try JSONDecoder().decode(ProductsWrapper.self, from: data)
-                completion(.success(productsWrapper.products))
-            } catch {
-                print(error)
-                completion(.failure(error))
-            }
-        }.resume()
+        let productsWrapper = try JSONDecoder().decode(ProductsWrapper.self, from: data)
+        return productsWrapper.products
     }
 }
